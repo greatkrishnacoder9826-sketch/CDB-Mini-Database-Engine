@@ -1,5 +1,6 @@
 #ifndef CDB_H
 #define CDB_H
+#define DB_FILE "data/mydb.cdb"
 
 #define MAX_NAME 32
 #define MAX_EMAIL 64

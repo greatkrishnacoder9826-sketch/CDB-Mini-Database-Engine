@@ -6,6 +6,24 @@
 
 #define MAX_INPUT 256
 
+int save_table(Table *table);
+void load_table(Table *table);
+
+static FILE *open_database(const char *mode, const char **opened_path) {
+    const char *paths[] = { DB_FILE, "CDB/" DB_FILE, "../" DB_FILE };
+    size_t path_count = sizeof(paths) / sizeof(paths[0]);
+
+    for (size_t i = 0; i < path_count; i++) {
+        FILE *file = fopen(paths[i], mode);
+        if (file != NULL) {
+            *opened_path = paths[i];
+            return file;
+        }
+    }
+
+    return NULL;
+}
+
 void init_table(Table *table) {
     table->count = 0;
     table->capacity = INITIAL_CAPACITY;
@@ -48,6 +66,9 @@ void insert_row(Table *table, int id, const char *name, const char *email) {
     row->is_deleted = 0;
 
     table->count++;
+    if (!save_table(table)) {
+        printf("[ERROR] Record inserted in memory but could not be saved.\n");
+    }
     printf("[OK] Record inserted (ID: %d).\n", id);
 }
 
@@ -76,6 +97,67 @@ void free_table(Table *table) {
     table->capacity = 0;
 }
 
+int save_table(Table *table) {
+    const char *file_path = NULL;
+    FILE *file = open_database("wb", &file_path);
+    if (file == NULL) {
+        printf("[ERROR] Could not open database file. Tried '%s', 'CDB/%s', and '../%s'.\n",
+               DB_FILE, DB_FILE, DB_FILE);
+        return 0;
+    }
+
+    int saved = fwrite(&table->count, sizeof(int), 1, file) == 1;
+    if (saved && table->count > 0) {
+        saved = fwrite(table->rows, sizeof(Row), table->count, file) == (size_t)table->count;
+    }
+    if (fclose(file) != 0) {
+        saved = 0;
+    }
+
+    if (!saved) {
+        printf("[ERROR] Could not write database file '%s'.\n", file_path);
+    }
+    return saved;
+}
+
+void load_table(Table *table) {
+    const char *file_path = NULL;
+    FILE *file = open_database("rb", &file_path);
+    if (file == NULL) {
+        printf("[INFO] No existing database found. Starting fresh.\n");
+        return;
+    }
+
+    int saved_count = 0;
+    if (fread(&saved_count, sizeof(int), 1, file) != 1 || saved_count < 0) {
+        printf("[ERROR] Database file '%s' has an invalid row count.\n", file_path);
+        fclose(file);
+        return;
+    }
+
+    if (saved_count > table->capacity) {
+        Row *temp = (Row *)realloc(table->rows, (size_t)saved_count * sizeof(Row));
+        if (temp == NULL) {
+            printf("[FATAL] Memory reallocation failed while loading DB!\n");
+            fclose(file);
+            exit(1);
+        }
+        table->rows = temp;
+        table->capacity = saved_count;
+    }
+
+    if (saved_count > 0 &&
+        fread(table->rows, sizeof(Row), (size_t)saved_count, file) != (size_t)saved_count) {
+        printf("[ERROR] Database file '%s' is incomplete.\n", file_path);
+        fclose(file);
+        return;
+    }
+
+    table->count = saved_count;
+    fclose(file);
+    printf("[OK] Loaded %d record(s) from '%s'.\n", table->count, file_path);
+}
+
 void print_help() {
     printf("\nAvailable Commands:\n");
     printf("  INSERT <id> <name> <email>  - Add a new record\n");
@@ -87,6 +169,7 @@ void print_help() {
 int main() {
     Table table;
     init_table(&table);
+    load_table(&table);
 
     char input[MAX_INPUT];
     printf("CDB v1.0 - Mini Database Engine\n");
@@ -102,8 +185,13 @@ int main() {
         if (strlen(input) == 0) continue;
 
         if (strcmp(input, ".exit") == 0) {
+            int saved = save_table(&table);
             free_table(&table);
-            printf("Goodbye!\n");
+            if (saved) {
+                printf("[OK] Database saved. Goodbye!\n");
+            } else {
+                printf("[ERROR] Database could not be saved. Goodbye!\n");
+            }
             break;
         } else if (strcmp(input, ".help") == 0) {
             print_help();

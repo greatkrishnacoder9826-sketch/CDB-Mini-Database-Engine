@@ -8,8 +8,8 @@
       "args": [],
       "stopAtEntry": false,
       "externalConsole": true,
-      "cwd": "c:/Great_Productions/Mini Database Engine",
-      "program": "c:/Great_Productions/Mini Database Engine/build/Debug/outDebug",
+      "cwd": "c:/Great_Productions/Mini Database Engine/CDB",
+      "program": "c:/Great_Productions/Mini Database Engine/CDB/include/build/Debug/outDebug",
       "MIMode": "gdb",
       "miDebuggerPath": "gdb",
       "setupCommands": [
