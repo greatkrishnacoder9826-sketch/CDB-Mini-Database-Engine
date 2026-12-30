@@ -3,6 +3,7 @@
     {
       "name": "windows-gcc-x64",
       "includePath": [
+        "${workspaceFolder}/CDB/include",
         "${workspaceFolder}/**"
       ],
       "compilerPath": "gcc",
