@@ -35,6 +35,11 @@ void init_table(Table *table) {
 }
 
 void insert_row(Table *table, int id, const char *name, const char *email) {
+    if (id <= 0) {
+        printf("[ERROR] ID must be a positive integer.\n");
+        return;
+    }
+
     // 1. Duplicate ID check
     for (int i = 0; i < table->count; i++) {
         if (table->rows[i].is_deleted == 0 && table->rows[i].id == id) {
@@ -158,10 +163,94 @@ void load_table(Table *table) {
     printf("[OK] Loaded %d record(s) from '%s'.\n", table->count, file_path);
 }
 
+int find_row_by_id(Table *table, int id) {
+    for (int i = 0; i < table->count; i++) {
+        if (table->rows[i].is_deleted == 0 && table->rows[i].id == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void select_where_id(Table *table, int id) {
+    int idx = find_row_by_id(table, id);
+    if (idx == -1) {
+        printf("[ERROR] Record with ID %d not found.\n", id);
+        return;
+    }
+
+    Row *row = &table->rows[idx];
+    printf("\n--- Record Found ---\n");
+    printf("ID: %d | Name: %s | Email: %s\n", row->id, row->name, row->email);
+    printf("--------------------\n\n");
+}
+
+void update_row(Table *table, int id, const char *new_name, const char *new_email) {
+    int idx = find_row_by_id(table, id);
+    if (idx == -1) {
+        printf("[ERROR] Record with ID %d not found.\n", id);
+        return;
+    }
+
+    Row *row = &table->rows[idx];
+    strncpy(row->name, new_name, MAX_NAME - 1);
+    row->name[MAX_NAME - 1] = '\0';
+    strncpy(row->email, new_email, MAX_EMAIL - 1);
+    row->email[MAX_EMAIL - 1] = '\0';
+
+    if (save_table(table)) {
+        printf("[OK] Record ID %d updated.\n", id);
+    } else {
+        printf("[ERROR] Record ID %d updated in memory but could not be saved.\n", id);
+    }
+}
+
+void delete_row(Table *table, int id) {
+    int idx = find_row_by_id(table, id);
+    if (idx == -1) {
+        printf("[ERROR] Record with ID %d not found.\n", id);
+        return;
+    }
+
+    table->rows[idx].is_deleted = 1;
+    if (save_table(table)) {
+        printf("[OK] Record ID %d deleted.\n", id);
+    } else {
+        printf("[ERROR] Record ID %d deleted in memory but could not be saved.\n", id);
+    }
+}
+
+void compact_table(Table *table) {
+    int write_idx = 0;
+    int removed = 0;
+
+    for (int i = 0; i < table->count; i++) {
+        if (table->rows[i].is_deleted == 0) {
+            if (write_idx != i) {
+                table->rows[write_idx] = table->rows[i];
+            }
+            write_idx++;
+        } else {
+            removed++;
+        }
+    }
+
+    table->count = write_idx;
+    if (save_table(table)) {
+        printf("[OK] Compaction complete. Permanently removed %d deleted record(s).\n", removed);
+    } else {
+        printf("[ERROR] Compaction completed in memory but could not be saved.\n");
+    }
+}
+
 void print_help() {
     printf("\nAvailable Commands:\n");
     printf("  INSERT <id> <name> <email>  - Add a new record\n");
-    printf("  SELECT                      - Show all records\n");
+    printf("  SELECT                      - Show all active records\n");
+    printf("  SELECT WHERE id = <id>      - Find an active record by ID\n");
+    printf("  UPDATE <id> <name> <email>  - Update a record\n");
+    printf("  DELETE <id>                 - Soft-delete a record\n");
+    printf("  .compact                    - Permanently remove deleted records\n");
     printf("  .help                       - Show this help message\n");
     printf("  .exit                       - Exit CDB\n\n");
 }
@@ -204,8 +293,33 @@ int main() {
             } else {
                 printf("[ERROR] Syntax: INSERT <id> <name> <email>\n");
             }
+        } else if (strcmp(input, ".compact") == 0) {
+            compact_table(&table);
+        } else if (strncmp(input, "SELECT WHERE", 12) == 0) {
+            int id;
+            if (sscanf(input, "SELECT WHERE id = %d", &id) == 1) {
+                select_where_id(&table, id);
+            } else {
+                printf("[ERROR] Syntax: SELECT WHERE id = <id>\n");
+            }
         } else if (strcmp(input, "SELECT") == 0) {
             select_all(&table);
+        } else if (strncmp(input, "UPDATE", 6) == 0) {
+            int id;
+            char name[MAX_NAME];
+            char email[MAX_EMAIL];
+            if (sscanf(input, "UPDATE %d %31s %63s", &id, name, email) == 3) {
+                update_row(&table, id, name, email);
+            } else {
+                printf("[ERROR] Syntax: UPDATE <id> <name> <email>\n");
+            }
+        } else if (strncmp(input, "DELETE", 6) == 0) {
+            int id;
+            if (sscanf(input, "DELETE %d", &id) == 1) {
+                delete_row(&table, id);
+            } else {
+                printf("[ERROR] Syntax: DELETE <id>\n");
+            }
         } else {
             printf("[ERROR] Unknown command: '%s'. Type '.help' for list.\n", input);
         }
